@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import Script from "next/script";
@@ -6,6 +6,7 @@ import Script from "next/script";
 import { AppProviders } from "@/providers/app-providers";
 import { AIAssistantWidget } from "@/components/AIAssistantWidget";
 import { CookieConsent } from "@/components/layout/cookie-consent";
+import { PwaInstallBanner } from "@/components/pwa/pwa-install-banner";
 import { JsonLd } from "@/components/seo/json-ld";
 
 import "./globals.css";
@@ -16,14 +17,32 @@ const inter = Inter({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  themeColor: "#1d4ed8",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export const metadata: Metadata = {
   title: "TechBes | CCTV Installation & IT Services in Bangalore",
   description:
     "Book professional CCTV installation, repair, AMC, networking and IT services across Bangalore with verified technicians and transparent pricing.",
   generator: "OpenAI Codex",
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "TechBes",
+  },
   icons: {
-    icon: "/logo.png",
-    apple: "/logo.png",
+    icon: [
+      { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512x512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [
+      { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
   },
 };
 
@@ -47,6 +66,7 @@ export default function RootLayout({
           {children}
           <AIAssistantWidget />
           <CookieConsent />
+          <PwaInstallBanner />
         </AppProviders>
         <Analytics />
         <Script
