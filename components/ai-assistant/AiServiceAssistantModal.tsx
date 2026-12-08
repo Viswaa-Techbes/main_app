@@ -329,17 +329,29 @@ export function AiServiceAssistantModal({
   };
 
   const handleBookQuotation = (q: AiQuotationData) => {
+    const camCount = q.items.reduce((acc, i) => {
+      const n = (i.name || "").toLowerCase();
+      const isCam = (n.includes("camera") || n.includes("dome") || n.includes("bullet")) &&
+        !n.includes("junction") && !n.includes("box") && !n.includes("bracket") &&
+        !n.includes("cable") && !n.includes("installation") && !n.includes("hdd");
+      return isCam ? acc + (Number(i.quantity) || 0) : acc;
+    }, 0) || 4;
+    const joinedNames = q.items.map((i) => i.name).join(" ");
+    const detectedStorage = joinedNames.includes("4TB") ? "4TB" : joinedNames.includes("2TB") ? "2TB" : "1TB";
+
     const pkg: RecommendationPackage = {
       id: `ai-quote-${Date.now()}`,
       tier: "AI Custom Estimate",
       badge: "AI Grounded",
       title: "TechBes AI Custom Solution",
       tagline: q.summary || q.message,
-      cameraCount: q.items.reduce((acc, i) => (/camera|dome|bullet/i.test(i.name) ? acc + i.quantity : acc), 0) || 4,
+      isAiQuotation: true,
+      aiSummary: q.summary || q.message,
+      cameraCount: camCount,
       cameraType: "AI Recommended",
       brand: "TechBes Certified",
       recorder: "Included",
-      storage: "Included",
+      storage: detectedStorage,
       isPopular: true,
       items: q.items.map((i) => ({
         productName: i.name,

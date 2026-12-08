@@ -50,6 +50,8 @@ export interface RecommendationPackage {
   badge?: string;
   title: string;
   tagline: string;
+  isAiQuotation?: boolean;
+  aiSummary?: string;
   cameraCount: number;
   cameraType: string;
   brand: string;
@@ -110,15 +112,36 @@ function PackageCustomizerContent({
 }) {
   const { toast } = useToast();
 
+  const isAi = Boolean(packageData.isAiQuotation);
+
+  const countCamerasFromItems = (list: PackageItem[]) =>
+    list.reduce((acc, it) => {
+      const n = (it.productName || "").toLowerCase();
+      const isCam = (n.includes("camera") || n.includes("dome") || n.includes("bullet")) &&
+        !n.includes("junction") && !n.includes("box") && !n.includes("bracket") &&
+        !n.includes("cable") && !n.includes("installation") && !n.includes("hdd");
+      return isCam ? acc + (Number(it.quantity) || 0) : acc;
+    }, 0);
+
   // State initialization
-  const [cameraCount, setCameraCount] = useState<number>(packageData.cameraCount || 4);
+  const [aiItems, setAiItems] = useState<PackageItem[]>(() =>
+    packageData.items.map((it) => ({ ...it }))
+  );
+  const [cameraCount, setCameraCount] = useState<number>(() => {
+    if (isAi) {
+      const detected = countCamerasFromItems(packageData.items);
+      return detected > 0 ? detected : (packageData.cameraCount || 4);
+    }
+    return packageData.cameraCount || 4;
+  });
   const [cableLengthNote, setCableLengthNote] = useState<string>("");
   const [includeRack, setIncludeRack] = useState<boolean>(
     packageData.tier === "Recommended" || packageData.tier === "Premium"
   );
-  const [selectedStorage, setSelectedStorage] = useState<string>(
-    packageData.storage.includes("2TB") ? "2TB" : packageData.storage.includes("4TB") ? "4TB" : "1TB"
-  );
+  const [selectedStorage, setSelectedStorage] = useState<string>(() => {
+    const joined = `${packageData.storage} ${packageData.items.map((i) => i.productName).join(" ")}`;
+    return joined.includes("4TB") ? "4TB" : joined.includes("2TB") ? "2TB" : "1TB";
+  });
 
   // Customer Contact Fields
   const [fullName, setFullName] = useState("");
@@ -140,6 +163,10 @@ function PackageCustomizerContent({
 
   // Compute customized items based on adjusted cameraCount and toggles
   const customizedItems = useMemo(() => {
+    if (isAi) {
+      return aiItems;
+    }
+
     const list: PackageItem[] = [];
 
     // Scale camera items
@@ -167,7 +194,31 @@ function PackageCustomizerContent({
     }
 
     return list;
-  }, [packageData, cameraCount, selectedStorage, includeRack]);
+  }, [isAi, aiItems, packageData, cameraCount, selectedStorage, includeRack]);
+
+  const aiTotals = useMemo(() => {
+    const subtotal = customizedItems.reduce(
+      (sum, it) => sum + Math.round(Number(it.unitPrice) || 0) * (Number(it.quantity) || 1),
+      0
+    );
+    const gstAmount = Math.round(subtotal * 0.18);
+    return {
+      subtotal,
+      gstAmount,
+      estimatedTotal: subtotal + gstAmount,
+    };
+  }, [customizedItems]);
+
+  const handleAdjustAiItemQty = (idx: number, delta: number) => {
+    setAiItems((prev) => {
+      const next = prev.map((it, i) =>
+        i === idx ? { ...it, quantity: Math.max(1, (Number(it.quantity) || 1) + delta) } : it
+      );
+      const camSum = countCamerasFromItems(next);
+      if (camSum > 0) setCameraCount(camSum);
+      return next;
+    });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -240,6 +291,9 @@ function PackageCustomizerContent({
           quantity: it.quantity,
           gstRate: it.gstRate || 18,
         })),
+        subtotal: aiTotals.subtotal,
+        gstAmount: aiTotals.gstAmount,
+        estimatedTotal: aiTotals.estimatedTotal,
         additionalRequirements: fullNotes,
         locality: locality.trim() || "Bangalore",
         address: address.trim(),
@@ -349,7 +403,74 @@ function PackageCustomizerContent({
         ) : (
           /* Customization & Contact Form */
           <form onSubmit={handleSubmit} className="space-y-6 pt-2">
+            {isAi && (
+              <div className="rounded-2xl border border-blue-200 bg-blue-50/40 overflow-hidden">
+                <div className="px-4 py-3 bg-gradient-to-r from-blue-50 to-indigo-50 border-b border-blue-100 flex items-center justify-between">
+                  <div>
+                    <h4 className="text-xs font-black uppercase tracking-wider text-blue-900">
+                      AI-Suggested Itemized Estimate
+                    </h4>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      {packageData.aiSummary || packageData.tagline}
+                    </p>
+                  </div>
+                  <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 shrink-0">
+                    {cameraCount} Camera Units • {customizedItems.length} Items
+                  </span>
+                </div>
+
+                <div className="divide-y divide-blue-100/70 bg-white">
+                  {customizedItems.map((item, idx) => {
+                    const unit = Math.round(Number(item.unitPrice) || 0);
+                    const qty = Number(item.quantity) || 1;
+                    return (
+                      <div key={`ai-cust-${idx}`} className="px-4 py-2.5 flex items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold text-slate-900 truncate">{item.productName}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {item.variant ? `${item.variant} • ` : ""}₹{unit.toLocaleString("en-IN")} / unit
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <div className="flex items-center border border-slate-200 rounded-lg bg-slate-50">
+                            <button
+                              type="button"
+                              onClick={() => handleAdjustAiItemQty(idx, -1)}
+                              className="px-2 py-0.5 text-xs font-black text-slate-600 hover:text-blue-700"
+                            >
+                              −
+                            </button>
+                            <span className="px-2 text-xs font-black text-slate-900">{qty}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleAdjustAiItemQty(idx, 1)}
+                              className="px-2 py-0.5 text-xs font-black text-slate-600 hover:text-blue-700"
+                            >
+                              +
+                            </button>
+                          </div>
+                          <div className="text-xs font-black text-slate-900 min-w-[70px] text-right">
+                            ₹{(unit * qty).toLocaleString("en-IN")}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="px-4 py-3 bg-slate-50 border-t border-blue-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="text-slate-600">
+                    Subtotal: <strong className="text-slate-900">₹{aiTotals.subtotal.toLocaleString("en-IN")}</strong> • GST (18%): <strong className="text-slate-900">₹{aiTotals.gstAmount.toLocaleString("en-IN")}</strong>
+                  </div>
+                  <div className="text-sm font-black text-blue-900">
+                    Estimated Total: ₹{aiTotals.estimatedTotal.toLocaleString("en-IN")}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* 1. Camera Stepper */}
+            {!isAi && (
             <div className="p-4 rounded-2xl bg-blue-50/40 border border-blue-200/70 space-y-3">
               <div className="flex items-center justify-between">
                 <div>
@@ -384,6 +505,7 @@ function PackageCustomizerContent({
                 </div>
               </div>
             </div>
+            )}
 
             {/* 2. Hardware Options: Storage & Rack */}
             <div className="grid gap-3 sm:grid-cols-2">
