@@ -28,10 +28,33 @@ import {
   RecommendationPackage,
 } from "./PackageCustomizerModal";
 
+export interface AiQuotationItem {
+  name: string;
+  category: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  notes?: string;
+}
+
+export interface AiQuotationData {
+  mode: "chat" | "quotation";
+  message: string;
+  summary?: string;
+  items: AiQuotationItem[];
+  subtotal: number;
+  gstRate: number;
+  gstAmount: number;
+  estimatedTotal: number;
+  recommendations?: string[];
+  provider?: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  quotation?: AiQuotationData;
   recommendations?: RecommendationPackage[];
   clarificationQuestions?: Array<{
     id: string;
@@ -222,54 +245,34 @@ export function AiServiceAssistantModal({
         content: m.content,
       }));
 
-      const res = await fetch("/api/v2/ai/recommend-services", {
+      const res = await fetch("/api/v2/ai/quotation", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           messages: payloadMessages,
           serviceCategory: initialServiceCategory || null,
           customerLocale: activeLoc,
-          sessionContext,
         }),
       });
 
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.message || "Failed to get AI recommendation");
+        throw new Error(json.message || "Failed to get AI response");
       }
 
-      const {
-        reply,
-        recommendations,
-        clarificationQuestions,
-        stage,
-        sessionContext: updatedContext,
-        appliedFilters,
-        budgetNote,
-      } = json.data;
-
-      if (updatedContext && typeof updatedContext === "object") {
-        setSessionContext((prev) => ({ ...prev, ...updatedContext }));
-      }
+      const data: AiQuotationData = json.data;
+      const isQuoteMode = data?.mode === "quotation" && Array.isArray(data?.items) && data.items.length > 0;
 
       const assistantMessage: ChatMessage = {
         id: `asst-${Date.now()}`,
         role: "assistant",
-        content: reply || "Here are recommendations tailored to your requirements:",
-        recommendations: recommendations && recommendations.length > 0 ? recommendations : undefined,
-        clarificationQuestions: clarificationQuestions,
-        stage: stage || (recommendations && recommendations.length > 0 ? "recommendations" : "gathering_requirements"),
-        appliedFilters: appliedFilters || [],
-        budgetNote: budgetNote || null,
+        content: isQuoteMode ? (data.summary || data.message) : (data.message || "How can I help you today?"),
+        quotation: isQuoteMode ? data : undefined,
+        stage: isQuoteMode ? "recommendations" : "gathering_requirements",
         timestamp: new Date().toISOString(),
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
-
-      if (recommendations && recommendations.length > 0) {
-        const pop = recommendations.find((r: any) => r.isPopular) || recommendations[0];
-        setExpandedPackageId(pop.id);
-      }
     } catch (err: any) {
       console.error("[AI Assistant Error]:", err);
       const errorMessage: ChatMessage = {
@@ -288,6 +291,75 @@ export function AiServiceAssistantModal({
   };
 
   const handleSelectPackage = (pkg: RecommendationPackage) => {
+    setActivePackageForCustomizer(pkg);
+    setCustomizerOpen(true);
+  };
+
+  const handleAdjustQuotationQty = (msgId: string, itemIdx: number, delta: number) => {
+    setMessages((prev) =>
+      prev.map((m) => {
+        if (m.id !== msgId || !m.quotation) return m;
+        const nextItems = m.quotation.items.map((item, idx) => {
+          if (idx !== itemIdx) return item;
+          const nextQty = Math.max(1, item.quantity + delta);
+          return {
+            ...item,
+            quantity: nextQty,
+            totalPrice: nextQty * item.unitPrice,
+          };
+        });
+        const subtotal = nextItems.reduce((s, it) => s + it.totalPrice, 0);
+        const gstRate = m.quotation.gstRate || 18;
+        const gstAmount = Math.round(subtotal * (gstRate / 100));
+        return {
+          ...m,
+          quotation: {
+            ...m.quotation,
+            items: nextItems,
+            subtotal,
+            gstAmount,
+            estimatedTotal: subtotal + gstAmount,
+          },
+        };
+      })
+    );
+  };
+
+  const handleBookQuotation = (q: AiQuotationData) => {
+    const pkg: RecommendationPackage = {
+      id: `ai-quote-${Date.now()}`,
+      tier: "AI Custom Estimate",
+      badge: "AI Grounded",
+      title: "TechBes AI Custom Solution",
+      tagline: q.summary || q.message,
+      cameraCount: q.items.reduce((acc, i) => (/camera|dome|bullet/i.test(i.name) ? acc + i.quantity : acc), 0) || 4,
+      cameraType: "AI Recommended",
+      brand: "TechBes Certified",
+      recorder: "Included",
+      storage: "Included",
+      isPopular: true,
+      items: q.items.map((i) => ({
+        productName: i.name,
+        variant: i.category,
+        unit: "unit",
+        unitPrice: i.unitPrice,
+        quantity: i.quantity,
+        gstRate: q.gstRate || 18,
+        inStock: true,
+      })),
+      pricing: {
+        itemsSubtotal: q.subtotal,
+        subtotal: q.subtotal,
+        gstRate: q.gstRate || 18,
+        gstAmount: q.gstAmount,
+        finalAmount: q.estimatedTotal,
+        priceDisplay: `₹${q.estimatedTotal.toLocaleString("en-IN")}`,
+        hasAuthoritativePricing: true,
+      },
+      features: q.recommendations || [],
+      assumptions: ["Includes 18% GST", "Final site survey confirms cable length"],
+      warranty: "1-Year Installation & OEM Warranty",
+    };
     setActivePackageForCustomizer(pkg);
     setCustomizerOpen(true);
   };
@@ -405,6 +477,111 @@ export function AiServiceAssistantModal({
                   <div className="ml-0 sm:ml-11 p-3.5 rounded-xl bg-amber-50/90 border border-amber-200 text-amber-900 text-xs font-medium flex items-start gap-2 shadow-2xs">
                     <span className="text-base leading-none">💡</span>
                     <div className="flex-1 leading-relaxed">{msg.budgetNote}</div>
+                  </div>
+                )}
+
+                {/* Interactive AI Quotation Card (when mode === 'quotation') */}
+                {msg.quotation && msg.quotation.items.length > 0 && (
+                  <div className="ml-0 sm:ml-11 bg-white border border-blue-200 rounded-2xl shadow-md overflow-hidden">
+                    <div className="px-4 py-3 bg-gradient-to-r from-blue-50 to-indigo-50 border-b border-blue-100 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <PackageCheck className="w-4 h-4 text-blue-700" />
+                        <span className="text-xs font-black uppercase tracking-wider text-blue-900">
+                          Itemized TechBes AI Estimate
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
+                        {msg.quotation.items.length} Items • GST {msg.quotation.gstRate || 18}%
+                      </span>
+                    </div>
+
+                    <div className="divide-y divide-slate-100">
+                      {msg.quotation.items.map((item, idx) => (
+                        <div key={`${msg.id}-item-${idx}`} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-bold text-slate-900">{item.name}</span>
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
+                                {item.category}
+                              </span>
+                            </div>
+                            {item.notes && (
+                              <p className="text-[11px] text-slate-500 mt-0.5">{item.notes}</p>
+                            )}
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                              ₹{item.unitPrice.toLocaleString("en-IN")} / unit
+                            </p>
+                          </div>
+
+                          <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
+                            <div className="flex items-center border border-slate-200 rounded-lg bg-slate-50">
+                              <button
+                                type="button"
+                                onClick={() => handleAdjustQuotationQty(msg.id, idx, -1)}
+                                className="px-2.5 py-1 text-xs font-black text-slate-600 hover:text-blue-700"
+                                aria-label="Decrease quantity"
+                              >
+                                −
+                              </button>
+                              <span className="px-2.5 text-xs font-black text-slate-900">{item.quantity}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleAdjustQuotationQty(msg.id, idx, 1)}
+                                className="px-2.5 py-1 text-xs font-black text-slate-600 hover:text-blue-700"
+                                aria-label="Increase quantity"
+                              >
+                                +
+                              </button>
+                            </div>
+                            <div className="text-right min-w-[78px]">
+                              <div className="text-xs font-black text-slate-900">
+                                ₹{item.totalPrice.toLocaleString("en-IN")}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {msg.quotation.recommendations && msg.quotation.recommendations.length > 0 && (
+                      <div className="px-4 py-2.5 bg-amber-50/70 border-t border-amber-100 space-y-1.5">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 block">
+                          Recommended Add-ons (Click to add)
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {msg.quotation.recommendations.map((rec, rIdx) => (
+                            <button
+                              key={rIdx}
+                              type="button"
+                              onClick={() => handleSendMessage(`Add ${rec}`)}
+                              className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-white border border-amber-200 text-amber-900 hover:bg-amber-100 transition"
+                            >
+                              + {rec}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="space-y-0.5 text-xs">
+                        <div className="text-slate-500">
+                          Subtotal: <strong className="text-slate-800">₹{msg.quotation.subtotal.toLocaleString("en-IN")}</strong> • GST ({msg.quotation.gstRate || 18}%): <strong className="text-slate-800">₹{msg.quotation.gstAmount.toLocaleString("en-IN")}</strong>
+                        </div>
+                        <div className="text-sm font-black text-blue-900">
+                          Estimated Total: ₹{msg.quotation.estimatedTotal.toLocaleString("en-IN")}
+                        </div>
+                      </div>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => handleBookQuotation(msg.quotation!)}
+                        className="bg-blue-600 hover:bg-blue-700 text-white font-black text-xs px-4 h-9 rounded-xl shadow-sm shrink-0"
+                      >
+                        Request Official Quote / Book Site Visit
+                      </Button>
+                    </div>
                   </div>
                 )}
 

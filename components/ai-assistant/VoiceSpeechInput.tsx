@@ -110,6 +110,10 @@ export function VoiceSpeechInput({
   const handleSend = () => {
     const trimmed = text.trim();
     if (!trimmed || isLoading) return;
+    if (trimmed.length < 3) {
+      setSpeechError("Please enter a bit more detail (at least 3 characters)—e.g. '4 CCTV cameras for a shop'.");
+      return;
+    }
     if (isListening && recognitionRef.current) {
       try {
         recognitionRef.current.stop();
