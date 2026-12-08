@@ -222,10 +222,13 @@ export function AiServiceAssistantModal({
     const activeLoc = specificLocale || locale;
 
     // Detect if text is in Kannada script or Tamil script and auto-sync locale
-    if (/[\u0C80-\u0CFF]/.test(userText) && activeLoc !== "kn-IN") {
-      setLocale("kn-IN");
-    } else if (/[\u0B80-\u0BFF]/.test(userText) && activeLoc !== "ta-IN") {
-      setLocale("ta-IN");
+    let effectiveLocale: AssistantLocale = activeLoc;
+    if (/[\u0C80-\u0CFF]/.test(userText)) {
+      effectiveLocale = "kn-IN";
+      if (activeLoc !== "kn-IN") setLocale("kn-IN");
+    } else if (/[\u0B80-\u0BFF]/.test(userText)) {
+      effectiveLocale = "ta-IN";
+      if (activeLoc !== "ta-IN") setLocale("ta-IN");
     }
 
     const userMessage: ChatMessage = {
@@ -251,7 +254,7 @@ export function AiServiceAssistantModal({
         body: JSON.stringify({
           messages: payloadMessages,
           serviceCategory: initialServiceCategory || null,
-          customerLocale: activeLoc,
+          customerLocale: effectiveLocale,
         }),
       });
 
