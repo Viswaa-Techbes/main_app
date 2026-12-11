@@ -733,11 +733,6 @@ export function ServiceCatalog() {
             <div className="flex h-64 items-center justify-center">
               <Spinner className="h-8 w-8 text-blue-600" />
             </div>
-          ) : dbSubcategories.length === 0 && selectedCategory !== "digital-marketing" ? (
-            <div className="rounded-3xl border border-dashed border-slate-200 bg-white px-8 py-16 text-center">
-              <h3 className="text-base font-bold text-slate-800">No services available under this category</h3>
-              <p className="mt-2 text-xs text-slate-400">Please check back later or choose another category.</p>
-            </div>
           ) : filteredServices.length > 0 ? (
             <div className="grid gap-4 grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
               {filteredServices.map((service) => (
