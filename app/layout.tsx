@@ -8,6 +8,7 @@ import { AIAssistantWidget } from "@/components/AIAssistantWidget";
 import { CookieConsent } from "@/components/layout/cookie-consent";
 import { PwaInstallBanner } from "@/components/pwa/pwa-install-banner";
 import { JsonLd } from "@/components/seo/json-ld";
+import { VisitorTracker } from "@/components/analytics/visitor-tracker";
 
 import "./globals.css";
 
@@ -67,6 +68,7 @@ export default function RootLayout({
           <AIAssistantWidget />
           <CookieConsent />
           <PwaInstallBanner />
+          <VisitorTracker />
         </AppProviders>
         <Analytics />
         <Script
