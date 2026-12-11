@@ -15,6 +15,7 @@ const navItems = [
   { label: "Services", href: "/services" },
   { label: "Knowledge Hub", href: "/knowledge" },
   { label: "About Us", href: "/about" },
+  { label: "Careers", href: "/careers" },
   { label: "Contact Us", href: "/contact" },
 ];
 

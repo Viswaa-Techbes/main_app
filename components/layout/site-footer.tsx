@@ -92,6 +92,7 @@ export function SiteFooter() {
               <li><Link href="/contact" className="hover:text-white transition-colors">Contact Support</Link></li>
               <li><Link href="/dashboard" className="hover:text-white transition-colors">Track Ticket</Link></li>
               <li><Link href="/about" className="hover:text-white transition-colors">About Techbes</Link></li>
+              <li><Link href="/careers" className="hover:text-white transition-colors">Careers</Link></li>
             </ul>
           </div>
 

@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { heroSuggestions } from "@/lib/marketplace-data";
 import { openAiAssistant } from "@/components/ai-assistant/useAiAssistant";
+import { openConsultationModal } from "@/components/consultation/useConsultationModal";
 
 export function HomeHero() {
   const [query, setQuery] = useState("");
@@ -65,10 +66,13 @@ export function HomeHero() {
                     Explore Services
                   </Link>
                 </Button>
-                <Button variant="outline" className="h-11 w-full sm:w-auto px-5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center justify-center whitespace-nowrap" asChild>
-                  <Link href="/get-a-quote">
-                    Book Consultation
-                  </Link>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => openConsultationModal()}
+                  className="h-11 w-full sm:w-auto px-5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center justify-center whitespace-nowrap"
+                >
+                  Book Consultation
                 </Button>
                 <button
                   type="button"

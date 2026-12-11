@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Search, SlidersHorizontal, Star, Clock, ArrowRight, Camera, Network, Laptop, Monitor, Server, Zap, Home, Globe, Key, Shield, Settings, CheckCircle2, Rocket, Megaphone, Mic, Radio, Video, Sparkles } from "lucide-react";
-import { ReactNode, useState, useEffect } from "react";
+import { ReactNode, useState, useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,7 @@ import { ServiceBookingConfigModal } from "@/components/booking/service-config-m
 import { useAuth } from "@/features/auth/context/auth-context";
 import { QUOTATION_CATEGORIES } from "@/lib/service-quotation-data";
 import { openAiAssistant } from "@/components/ai-assistant/useAiAssistant";
+import { getServiceVisual, isAmcService } from "@/lib/service-visuals";
 
 type SortOption = "popular" | "price-low" | "top-rated";
 
@@ -44,6 +45,8 @@ export function ServiceCatalog() {
   // Inline CCTV Booking modal state
   const [bookingService, setBookingService] = useState<any | null>(null);
   const [bookingOpen, setBookingOpen] = useState(false);
+  const isClosingModalRef = useRef(false);
+  const lastOpenedSlugRef = useRef<string | null>(null);
 
   // Dynamic Catalog State
   const [dbCategories, setDbCategories] = useState<CatalogCategory[]>([]);
@@ -226,7 +229,16 @@ export function ServiceCatalog() {
   const bookingSlug = searchParams.get("booking") || searchParams.get("service") || searchParams.get("slug");
 
   useEffect(() => {
-    if (bookingSlug && servicesToUse.length > 0 && !bookingOpen) {
+    if (!bookingSlug) {
+      lastOpenedSlugRef.current = null;
+      isClosingModalRef.current = false;
+      return;
+    }
+
+    if (isClosingModalRef.current) return;
+    if (lastOpenedSlugRef.current === bookingSlug) return;
+
+    if (servicesToUse.length > 0) {
       const foundService = servicesToUse.find((s) => s.slug === bookingSlug);
       if (foundService) {
         const serviceObj = foundService.managedService || {
@@ -252,19 +264,23 @@ export function ServiceCatalog() {
           supportedSpareParts: (foundService as any).supportedSpareParts || [],
         };
 
+        lastOpenedSlugRef.current = bookingSlug;
         setBookingService(serviceObj);
         setBookingOpen(true);
       }
     }
-  }, [bookingSlug, servicesToUse, bookingOpen]);
+  }, [bookingSlug, servicesToUse]);
 
   // Handle browser back navigation to close quotation modal gracefully
   useEffect(() => {
     const handlePopState = () => {
       const currentParams = new URLSearchParams(window.location.search);
-      const currentBooking = currentParams.get("booking") || currentParams.get("service");
+      const currentBooking = currentParams.get("booking") || currentParams.get("service") || currentParams.get("slug");
       if (!currentBooking && bookingOpen) {
+        isClosingModalRef.current = true;
+        lastOpenedSlugRef.current = null;
         setBookingOpen(false);
+        setBookingService(null);
       }
     };
     window.addEventListener("popstate", handlePopState);
@@ -272,6 +288,8 @@ export function ServiceCatalog() {
   }, [bookingOpen]);
 
   const handleServiceClick = (clickedService: MarketplaceService) => {
+    isClosingModalRef.current = false;
+    lastOpenedSlugRef.current = clickedService.slug;
     const serviceObj = clickedService.managedService || {
       _id: clickedService.slug,
       slug: clickedService.slug,
@@ -301,16 +319,32 @@ export function ServiceCatalog() {
     // Update browser URL query parameter to preserve category & service state without full page reload
     const catParam = selectedCategory !== "all" ? selectedCategory : clickedService.categoryId;
     const targetUrl = `/services?category=${encodeURIComponent(catParam)}&booking=${encodeURIComponent(clickedService.slug)}`;
-    window.history.pushState(null, "", targetUrl);
+    router.replace(targetUrl, { scroll: false });
   };
 
   const handleBookingOpenChange = (open: boolean) => {
-    setBookingOpen(open);
     if (!open) {
-      // Clean up booking parameter from URL while preserving selected category
-      const catParam = selectedCategory !== "all" ? selectedCategory : "all";
-      const targetUrl = catParam === "all" ? "/services" : `/services?category=${encodeURIComponent(catParam)}`;
-      window.history.replaceState(null, "", targetUrl);
+      isClosingModalRef.current = true;
+      lastOpenedSlugRef.current = null;
+      setBookingOpen(false);
+      setBookingService(null);
+
+      // Cleanly remove booking/service/slug parameter from URL via router.replace
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.delete("booking");
+      nextParams.delete("service");
+      nextParams.delete("slug");
+      if (selectedCategory && selectedCategory !== "all" && !nextParams.get("category")) {
+        nextParams.set("category", selectedCategory);
+      }
+      const queryStr = nextParams.toString();
+      const targetUrl = queryStr ? `/services?${queryStr}` : "/services";
+      router.replace(targetUrl, { scroll: false });
+      setTimeout(() => {
+        isClosingModalRef.current = false;
+      }, 300);
+    } else {
+      setBookingOpen(true);
     }
   };
 
@@ -437,20 +471,30 @@ export function ServiceCatalog() {
                   const categoryId = category.slug;
                   const label = category.name;
                   const isSelected = selectedCategory === categoryId;
+                  const isCatAmc = isAmcService(label, categoryId, label);
                   return (
                     <button
                       key={categoryId}
                       onClick={() => {
                         setSelectedCategory(categoryId);
-                        window.history.replaceState(null, "", `/services?category=${encodeURIComponent(categoryId)}`);
+                        router.replace(`/services?category=${encodeURIComponent(categoryId)}`, { scroll: false });
                       }}
-                      className={`w-full rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${
+                      className={`w-full rounded-xl px-3 py-2 text-left text-xs font-semibold transition flex items-center justify-between ${
                         isSelected
-                          ? "bg-blue-600 text-white shadow-sm"
+                          ? isCatAmc
+                            ? "bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-sm"
+                            : "bg-blue-600 text-white shadow-sm"
+                          : isCatAmc
+                          ? "bg-amber-50/70 text-amber-900 border border-amber-200/80 hover:bg-amber-100/70"
                           : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                       }`}
                     >
-                      {label}
+                      <span>{label}</span>
+                      {isCatAmc && (
+                        <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full ${isSelected ? "bg-white/20 text-white" : "bg-amber-200/80 text-amber-900"}`}>
+                          AMC
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -775,7 +819,9 @@ function CatalogCard({
   onServiceClick?: (s: MarketplaceService) => void;
   onCctvClick?: (s: MarketplaceService) => void;
 }) {
-  const Icon = categoryIcons[service.categoryId] || Settings;
+  const visual = getServiceVisual(service.title, service.category || service.categoryId, service.slug);
+  const Icon = visual.icon;
+  const isAmc = Boolean(visual.isAmc);
 
   const handleClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -793,14 +839,29 @@ function CatalogCard({
       href={`/services?category=${encodeURIComponent(catParam)}&booking=${encodeURIComponent(service.slug)}`}
       onClick={handleClick}
       className={`group relative flex flex-col items-center text-center p-4 rounded-[18px] border transition-all duration-300 ease-out hover:-translate-y-[6px] ${
-        isActive 
+        isAmc
+          ? "border-amber-400/90 bg-gradient-to-b from-amber-50/80 via-amber-50/30 to-white ring-1 ring-amber-300/60 shadow-[0_6px_18px_rgba(245,158,11,0.14)] hover:border-amber-500 hover:shadow-[0_14px_30px_rgba(245,158,11,0.22)]"
+          : isActive 
           ? "border-blue-600 bg-blue-50 shadow-[0_4px_12px_rgba(15,23,42,0.06)]" 
           : "border-slate-200 bg-white shadow-[0_4px_12px_rgba(15,23,42,0.06)] hover:border-blue-600 hover:shadow-[0_14px_30px_rgba(37,99,235,0.18)]"
       }`}
     >
       {/* Background glow on hover */}
-      <div className="absolute inset-0 rounded-[18px] opacity-0 group-hover:opacity-100 bg-[radial-gradient(ellipse_at_center,rgba(37,99,235,0.08),transparent_60%)] pointer-events-none transition-opacity duration-300" />
+      <div
+        className={`absolute inset-0 rounded-[18px] opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-300 ${
+          isAmc
+            ? "bg-[radial-gradient(ellipse_at_center,rgba(245,158,11,0.10),transparent_60%)]"
+            : "bg-[radial-gradient(ellipse_at_center,rgba(37,99,235,0.08),transparent_60%)]"
+        }`}
+      />
       
+      {/* Priority AMC Badge */}
+      {isAmc && (
+        <span className="relative z-10 mb-2 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-500 to-emerald-600 px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-white shadow-xs">
+          PRIORITY AMC PLAN
+        </span>
+      )}
+
       {/* Active Indicator */}
       {isActive && (
         <div className="absolute top-3 right-3 h-5 w-5 rounded-full bg-blue-600 text-white flex items-center justify-center shadow-sm">
@@ -809,15 +870,17 @@ function CatalogCard({
       )}
 
       {/* Icon Container */}
-      <div className="relative z-10 rounded-full bg-blue-50 text-blue-600 p-3.5 transition-transform duration-300 group-hover:scale-[1.08] shadow-sm">
-        <div className="absolute inset-0 rounded-full opacity-0 group-hover:opacity-100 bg-blue-400/20 blur-md transition-opacity duration-300" />
+      <div className={`relative z-10 rounded-2xl p-3.5 transition-transform duration-300 group-hover:scale-[1.08] shadow-sm ${visual.bgClass} ${visual.textClass}`}>
+        <div className={`absolute inset-0 rounded-2xl opacity-0 group-hover:opacity-100 blur-md transition-opacity duration-300 ${visual.glowClass}`} />
         <Icon className="relative z-10 h-6 w-6" />
       </div>
 
       <h3 className="relative z-10 mt-3 text-[13px] font-[700] text-slate-900 transition-colors truncate w-full">{service.title}</h3>
       <p className="relative z-10 mt-1 text-[10px] leading-relaxed text-slate-600 font-medium line-clamp-2 h-7">{service.tagline || service.description}</p>
-      <div className="relative z-10 mt-3 pt-2 w-full border-t border-slate-100 flex items-center justify-between text-[11px] font-bold text-blue-600 group-hover:text-blue-700">
-        <span>Get Quotation</span>
+      <div className={`relative z-10 mt-3 pt-2 w-full border-t flex items-center justify-between text-[11px] font-bold ${
+        isAmc ? "border-amber-200/70 text-amber-800 group-hover:text-amber-900" : "border-slate-100 text-blue-600 group-hover:text-blue-700"
+      }`}>
+        <span>{isAmc ? "Explore AMC Plan" : "Get Quotation"}</span>
         <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-1 transition-transform" />
       </div>
     </Link>

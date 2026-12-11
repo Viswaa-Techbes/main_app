@@ -80,6 +80,11 @@ interface PackageCustomizerModalProps {
   onOpenChange: (open: boolean) => void;
   packageData: RecommendationPackage | null;
   onQuotationSuccess?: (requestId: string) => void;
+  initialCustomer?: {
+    fullName?: string;
+    mobile?: string;
+    locality?: string;
+  } | null;
 }
 
 export function PackageCustomizerModal({
@@ -87,6 +92,7 @@ export function PackageCustomizerModal({
   onOpenChange,
   packageData,
   onQuotationSuccess,
+  initialCustomer,
 }: PackageCustomizerModalProps) {
   const { toast } = useToast();
 
@@ -97,6 +103,7 @@ export function PackageCustomizerModal({
       packageData={packageData}
       onClose={() => onOpenChange(false)}
       onQuotationSuccess={onQuotationSuccess}
+      initialCustomer={initialCustomer}
     />
   );
 }
@@ -105,10 +112,16 @@ function PackageCustomizerContent({
   packageData,
   onClose,
   onQuotationSuccess,
+  initialCustomer,
 }: {
   packageData: RecommendationPackage;
   onClose: () => void;
   onQuotationSuccess?: (requestId: string) => void;
+  initialCustomer?: {
+    fullName?: string;
+    mobile?: string;
+    locality?: string;
+  } | null;
 }) {
   const { toast } = useToast();
 
@@ -144,11 +157,11 @@ function PackageCustomizerContent({
   });
 
   // Customer Contact Fields
-  const [fullName, setFullName] = useState("");
-  const [mobile, setMobile] = useState("");
+  const [fullName, setFullName] = useState(initialCustomer?.fullName || "");
+  const [mobile, setMobile] = useState(initialCustomer?.mobile || "");
   const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
-  const [locality, setLocality] = useState("Bangalore");
+  const [locality, setLocality] = useState(initialCustomer?.locality || "Bangalore");
   const [pincode, setPincode] = useState("");
   const [preferredDate, setPreferredDate] = useState(() => {
     const tomorrow = new Date();

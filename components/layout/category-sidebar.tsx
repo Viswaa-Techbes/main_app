@@ -18,6 +18,7 @@ import {
   Megaphone
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { openConsultationModal } from "@/components/consultation/useConsultationModal";
 
 const sidebarCategories = [
   { id: "cctv", title: "CCTV", subtitle: "Installation, Repair & AMC", icon: Camera },
@@ -83,12 +84,11 @@ export function CategorySidebar() {
             Get a free consultation from our verified experts.
           </p>
           <Button 
+            type="button"
+            onClick={() => openConsultationModal()}
             className="mt-4 w-full h-8.5 rounded-xl bg-white text-blue-600 hover:bg-slate-50 text-[11px] font-bold shadow-sm transition-transform hover:scale-102"
-            asChild
           >
-            <Link href="/get-a-quote">
-              Book a Free Consultation
-            </Link>
+            Book a Free Consultation
           </Button>
         </div>
       </div>

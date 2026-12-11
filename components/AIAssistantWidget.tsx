@@ -6,9 +6,16 @@ import {
   AiServiceAssistantModal,
 } from "./ai-assistant/AiServiceAssistantModal";
 import { useAiAssistantListener, openAiAssistant } from "./ai-assistant/useAiAssistant";
+import { ConsultationModal } from "./consultation/ConsultationModal";
+import { useConsultationModalListener } from "./consultation/useConsultationModal";
 
 export function AIAssistantWidget() {
   const { isOpen, setIsOpen, options } = useAiAssistantListener();
+  const {
+    isOpen: consultationOpen,
+    setIsOpen: setConsultationOpen,
+    options: consultationOptions,
+  } = useConsultationModalListener();
 
   return (
     <>
@@ -48,6 +55,14 @@ export function AIAssistantWidget() {
         initialServiceCategory={options.serviceCategory}
         initialPrompt={options.initialPrompt}
         initialSessionContext={options.sessionContext}
+      />
+
+      {/* Dedicated Free Consultation Modal */}
+      <ConsultationModal
+        open={consultationOpen}
+        onOpenChange={setConsultationOpen}
+        defaultTopic={consultationOptions.topic}
+        defaultPropertyType={consultationOptions.propertyType}
       />
     </>
   );

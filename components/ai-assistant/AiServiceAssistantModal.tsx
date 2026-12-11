@@ -19,6 +19,8 @@ import {
   Info,
   PackageCheck,
   Globe,
+  Phone,
+  MapPin,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -159,6 +161,30 @@ interface AiServiceAssistantModalProps {
   initialSessionContext?: Record<string, any>;
 }
 
+export interface AiCustomerDetails {
+  name: string;
+  phone: string;
+  city: string;
+}
+
+const AI_LEAD_STORAGE_KEY = "techbes_ai_lead";
+
+function buildPersonalizedWelcome(loc: AssistantLocale, customerName?: string): ChatMessage {
+  const base = WELCOME_MESSAGES[loc] || WELCOME_MESSAGES["en-IN"];
+  if (!customerName) return base;
+  const greetingPrefix =
+    loc === "kn-IN"
+      ? `ನಮಸ್ಕಾರ **${customerName}**! 🙏 ನಿಮಗೆ ಏನು ಬೇಕು ಅಥವಾ ಯಾವ ಸಮಸ್ಯೆ ಎದುರಿಸುತ್ತಿದ್ದೀರಿ ಎಂದು ತಿಳಿಸಿ...\n\n`
+      : loc === "ta-IN"
+      ? `வணக்கம் **${customerName}**! 🙏 உங்களுக்கு என்ன தேவை அல்லது என்ன பிரச்சனை என்பதைக் கூறுங்கள்...\n\n`
+      : `Hi **${customerName}**, tell me what you need or what issue you're facing...\n\n`;
+  return {
+    ...base,
+    id: `welcome-${loc}-${Date.now()}`,
+    content: greetingPrefix + base.content.split("\n\n").slice(1).join("\n\n"),
+  };
+}
+
 export function AiServiceAssistantModal({
   open,
   onOpenChange,
@@ -167,6 +193,13 @@ export function AiServiceAssistantModal({
   initialSessionContext,
 }: AiServiceAssistantModalProps) {
   const [locale, setLocale] = useState<AssistantLocale>("en-IN");
+  const [customerDetails, setCustomerDetails] = useState<AiCustomerDetails | null>(null);
+  const [leadName, setLeadName] = useState("");
+  const [leadPhone, setLeadPhone] = useState("");
+  const [leadCity, setLeadCity] = useState("Bangalore");
+  const [leadError, setLeadError] = useState("");
+  const [leadSubmitting, setLeadSubmitting] = useState(false);
+
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MESSAGES["en-IN"]]);
   const [sessionContext, setSessionContext] = useState<Record<string, any>>(initialSessionContext || {});
   const [isLoading, setIsLoading] = useState(false);
@@ -176,6 +209,27 @@ export function AiServiceAssistantModal({
   const [expandedPackageId, setExpandedPackageId] = useState<string | null>("recommended-smart-color");
 
   const chatBottomRef = useRef<HTMLDivElement>(null);
+  const initialPromptSentRef = useRef(false);
+
+  // Restore saved lead details from sessionStorage on mount
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const saved = window.sessionStorage.getItem(AI_LEAD_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as AiCustomerDetails;
+        if (parsed?.name && parsed?.phone && parsed?.city) {
+          setCustomerDetails(parsed);
+          setLeadName(parsed.name);
+          setLeadPhone(parsed.phone);
+          setLeadCity(parsed.city);
+          setMessages([buildPersonalizedWelcome(locale, parsed.name)]);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   // Auto-scroll to bottom of chat
   const scrollToBottom = () => {
@@ -195,31 +249,97 @@ export function AiServiceAssistantModal({
     }
   }, [open, initialSessionContext]);
 
-  // Handle initialPrompt if passed
+  // Handle initialPrompt if passed (only after customerDetails are captured)
   useEffect(() => {
-    if (open && initialPrompt && messages.length === 1) {
+    if (open && customerDetails && initialPrompt && !initialPromptSentRef.current && messages.length === 1) {
+      initialPromptSentRef.current = true;
       handleSendMessage(initialPrompt);
     }
-  }, [open, initialPrompt]);
+  }, [open, customerDetails, initialPrompt]);
 
   // When locale is changed and conversation is fresh, switch welcome message
   const handleLocaleChange = (newLocale: AssistantLocale) => {
     setLocale(newLocale);
     if (messages.length <= 1) {
-      setMessages([WELCOME_MESSAGES[newLocale]]);
+      setMessages([buildPersonalizedWelcome(newLocale, customerDetails?.name)]);
     }
   };
 
   const handleReset = () => {
-    setMessages([WELCOME_MESSAGES[locale]]);
+    initialPromptSentRef.current = false;
+    setMessages([buildPersonalizedWelcome(locale, customerDetails?.name)]);
     setExpandedPackageId("recommended-smart-color");
     setSessionContext({});
   };
 
-  const handleSendMessage = async (userText: string, specificLocale?: AssistantLocale) => {
+  const handleLeadSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLeadError("");
+    const trimmedName = leadName.trim();
+    const cleanedPhone = leadPhone.replace(/\D/g, "").slice(-10);
+    const trimmedCity = leadCity.trim();
+
+    if (trimmedName.length < 2) {
+      setLeadError("Please enter your full name (at least 2 characters).");
+      return;
+    }
+    if (!/^[6-9]\d{9}$/.test(cleanedPhone) && !/^\d{10}$/.test(cleanedPhone)) {
+      setLeadError("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+    if (trimmedCity.length < 2) {
+      setLeadError("Please enter your city or area (e.g., Bangalore).");
+      return;
+    }
+
+    const details: AiCustomerDetails = {
+      name: trimmedName,
+      phone: cleanedPhone,
+      city: trimmedCity,
+    };
+
+    setLeadSubmitting(true);
+    try {
+      if (typeof window !== "undefined") {
+        window.sessionStorage.setItem(AI_LEAD_STORAGE_KEY, JSON.stringify(details));
+      }
+      // Auto-log lead in backend (non-blocking)
+      fetch("/api/v2/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: details.name,
+          phone: details.phone,
+          address: details.city,
+          source: "AI Service Advisor",
+          requiredService: initialServiceCategory || "AI Consultation",
+          remarks: `AI Chat Lead Capture from ${details.city}`,
+        }),
+      }).catch(() => {});
+    } finally {
+      setLeadSubmitting(false);
+    }
+
+    setCustomerDetails(details);
+    setMessages([buildPersonalizedWelcome(locale, details.name)]);
+
+    if (initialPrompt && !initialPromptSentRef.current) {
+      initialPromptSentRef.current = true;
+      setTimeout(() => {
+        handleSendMessage(initialPrompt, locale, details);
+      }, 150);
+    }
+  };
+
+  const handleSendMessage = async (
+    userText: string,
+    specificLocale?: AssistantLocale,
+    overrideCustomer?: AiCustomerDetails
+  ) => {
     if (!userText.trim() || isLoading) return;
 
     const activeLoc = specificLocale || locale;
+    const activeCustomer = overrideCustomer || customerDetails;
 
     // Detect if text is in Kannada script or Tamil script and auto-sync locale
     let effectiveLocale: AssistantLocale = activeLoc;
@@ -255,6 +375,9 @@ export function AiServiceAssistantModal({
           messages: payloadMessages,
           serviceCategory: initialServiceCategory || null,
           customerLocale: effectiveLocale,
+          customerName: activeCustomer?.name || "",
+          customerPhone: activeCustomer?.phone || "",
+          customerCity: activeCustomer?.city || "",
         }),
       });
 
@@ -420,8 +543,96 @@ export function AiServiceAssistantModal({
             </div>
           </DialogHeader>
 
-          {/* Chat Message Scrollable Container */}
-          <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 space-y-4">
+          {/* Chat Message Scrollable Container or Step 1 Lead Capture Gate */}
+          {!customerDetails ? (
+            <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 flex items-center justify-center">
+              <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200/90 shadow-lg p-6 sm:p-8 space-y-5">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-2xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                    <Bot className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <span className="inline-block px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-black uppercase tracking-wider mb-1">
+                      Step 1 of 2 • Quick Intro
+                    </span>
+                    <h3 className="text-base font-black text-slate-900 leading-tight">
+                      Tell us who we&apos;re helping today
+                    </h3>
+                  </div>
+                </div>
+
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Share your contact details once so our AI Service Advisor can tailor recommendations for your area and pre-fill your quotation request.
+                </p>
+
+                <form onSubmit={handleLeadSubmit} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                      <User className="w-3.5 h-3.5 text-blue-600" />
+                      Customer Name <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={leadName}
+                      onChange={(e) => setLeadName(e.target.value)}
+                      placeholder="e.g. Rajesh Kumar"
+                      required
+                      className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                      <Phone className="w-3.5 h-3.5 text-blue-600" />
+                      Mobile Number <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      value={leadPhone}
+                      onChange={(e) => setLeadPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                      placeholder="10-digit mobile number"
+                      required
+                      className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-blue-600" />
+                      City / Area <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={leadCity}
+                      onChange={(e) => setLeadCity(e.target.value)}
+                      placeholder="e.g. Bangalore / Indiranagar"
+                      required
+                      className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    />
+                  </div>
+
+                  {leadError && (
+                    <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                      {leadError}
+                    </div>
+                  )}
+
+                  <Button
+                    type="submit"
+                    disabled={leadSubmitting}
+                    className="w-full h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs shadow-md flex items-center justify-center gap-2"
+                  >
+                    <span>Start AI Consultation</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Button>
+                </form>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 space-y-4">
             {messages.map((msg) => (
               <div key={msg.id} className="space-y-3">
                 {/* Role Row */}
@@ -829,6 +1040,8 @@ export function AiServiceAssistantModal({
               onLocaleChange={handleLocaleChange}
             />
           </div>
+            </>
+          )}
         </DialogContent>
       </Dialog>
 
@@ -837,6 +1050,15 @@ export function AiServiceAssistantModal({
         open={customizerOpen}
         onOpenChange={setCustomizerOpen}
         packageData={activePackageForCustomizer}
+        initialCustomer={
+          customerDetails
+            ? {
+                fullName: customerDetails.name,
+                mobile: customerDetails.phone,
+                locality: customerDetails.city,
+              }
+            : null
+        }
         onQuotationSuccess={(reqId) => {
           const confirmMsg: ChatMessage = {
             id: `quo-success-${Date.now()}`,
