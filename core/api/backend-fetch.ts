@@ -2,13 +2,17 @@ import { NextResponse } from "next/server";
 
 import { getBackendApiUrl } from "@/core/api/config";
 
-export async function proxyBackendPost(path: string, body: unknown) {
+export async function proxyBackendPost(path: string, body: unknown, request?: Request) {
   const url = getBackendApiUrl(path);
+  const forwardedFor = request?.headers.get("x-forwarded-for") || request?.headers.get("x-real-ip");
 
   try {
     const response = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(forwardedFor ? { "x-forwarded-for": forwardedFor } : {}),
+      },
       body: JSON.stringify(body),
     });
     const payload = await response.json().catch(() => null);

@@ -113,7 +113,7 @@ export function LoginForm({ redirectTo = "/dashboard" }: { redirectTo?: string }
     try {
       const res = (await sendOtp(cleanEmail, false, "login")) as any;
       setEmailOtpSent(true);
-      setEmailOtpTimer(60);
+      setEmailOtpTimer(30);
       if (res && res.otp && process.env.NODE_ENV === "development") {
         logger.info("Dev OTP:", res.otp);
       }

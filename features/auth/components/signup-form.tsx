@@ -138,7 +138,7 @@ export function SignupForm({ redirectTo = "/dashboard" }: { redirectTo?: string 
     try {
       await sendOtp(cleanEmail, false, "register");
       setEmailOtpSent(true);
-      setEmailOtpTimer(60);
+      setEmailOtpTimer(30);
       setInfo(`Verification code sent to ${cleanEmail}.`);
     } catch (err) {
       logger.warn("Registration Email OTP send failed", err);

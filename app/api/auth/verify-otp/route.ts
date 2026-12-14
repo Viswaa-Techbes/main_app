@@ -6,7 +6,7 @@ import { AUTH_COOKIE_KEY } from "@/core/auth/session";
 
 export async function POST(request: Request) {
   const body = await request.json();
-  const { response, payload } = await proxyBackendPost("/api/auth/verify-otp", body);
+  const { response, payload } = await proxyBackendPost("/api/auth/verify-otp", body, request);
 
   if (!response) {
     return backendUnavailableResponse(payload);

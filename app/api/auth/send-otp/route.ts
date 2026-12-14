@@ -4,7 +4,7 @@ import { backendUnavailableResponse, proxyBackendPost } from "@/core/api/backend
 
 export async function POST(request: Request) {
   const body = await request.json();
-  const { response, payload } = await proxyBackendPost("/api/auth/send-otp", body);
+  const { response, payload } = await proxyBackendPost("/api/auth/send-otp", body, request);
 
   if (!response) {
     return backendUnavailableResponse(payload);
