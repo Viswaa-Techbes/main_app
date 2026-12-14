@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { fetchAuthApi } from "@/lib/api";
 import { Card } from "@/components/ui/card";
-import { FileText, Download, Receipt } from "lucide-react";
+import { FileText, Printer, Receipt, X } from "lucide-react";
 import { formatDateTime, formatCurrency } from "@/lib/utils";
 import Link from "next/link";
 import { PageStatus } from "@/shared/components/feedback/page-status";
@@ -11,6 +11,7 @@ import { PageStatus } from "@/shared/components/feedback/page-status";
 export default function InvoicesPage() {
   const [invoices, setInvoices] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
 
   useEffect(() => {
     fetchInvoices();
@@ -29,9 +30,11 @@ export default function InvoicesPage() {
     }
   }
 
-  const handleDownloadInvoice = (id: string) => {
-    // Placeholder for actual PDF download integration
-    alert(`Downloading PDF for invoice: ${id}`);
+  const handlePrintInvoice = (inv: any) => {
+    setSelectedInvoice(inv);
+    setTimeout(() => {
+      window.print();
+    }, 100);
   };
 
   if (loading) return <PageStatus message="Loading invoices..." className="min-h-[70vh]" />;
@@ -91,10 +94,10 @@ export default function InvoicesPage() {
                     </div>
                     
                     <button 
-                      onClick={() => handleDownloadInvoice(inv._id)}
-                      className="w-full md:w-auto flex items-center justify-center gap-2 px-6 py-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold text-sm rounded-lg transition"
+                      onClick={() => handlePrintInvoice(inv)}
+                      className="w-full md:w-auto flex items-center justify-center gap-2 px-6 py-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold text-sm rounded-lg transition print:hidden"
                     >
-                      <Download size={16} /> Download PDF
+                      <Printer size={16} /> Print / Download PDF
                     </button>
                   </div>
 
@@ -115,6 +118,66 @@ export default function InvoicesPage() {
           </Card>
         )}
       </div>
+
+      {selectedInvoice && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 print:static print:bg-transparent print:p-0">
+          <Card className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 space-y-5 shadow-2xl border border-gray-200 print:shadow-none print:border-0">
+            <div className="flex justify-between items-start pb-3 border-b border-gray-100">
+              <div>
+                <span className="text-[11px] font-extrabold uppercase tracking-widest text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                  Tax Invoice
+                </span>
+                <h3 className="text-xl font-black text-gray-900 mt-1">
+                  INV-{selectedInvoice._id.slice(-6).toUpperCase()}
+                </h3>
+                <p className="text-xs text-gray-500">
+                  Booking {selectedInvoice.bookingNumber || `#${selectedInvoice._id.slice(-8).toUpperCase()}`}
+                </p>
+              </div>
+              <button
+                onClick={() => setSelectedInvoice(null)}
+                className="p-1.5 text-gray-400 hover:text-gray-600 rounded-full print:hidden"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl text-xs">
+              <div>
+                <span className="text-slate-400 block text-[10px] uppercase font-bold">Service</span>
+                <span className="font-bold text-slate-900">{selectedInvoice.serviceName || selectedInvoice.title || "Service Booking"}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px] uppercase font-bold">Completed Date</span>
+                <span className="font-semibold text-slate-900">{formatDateTime(selectedInvoice.completedAt || selectedInvoice.updatedAt || selectedInvoice.createdAt)}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px] uppercase font-bold">Technician</span>
+                <span className="font-semibold text-slate-900">{selectedInvoice.assignedTechnician?.name || "TechBes Certified Technician"}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px] uppercase font-bold">Amount Paid</span>
+                <span className="font-black text-emerald-700">{formatCurrency(selectedInvoice.totalAmount || selectedInvoice.amount || 0)}</span>
+              </div>
+            </div>
+
+            <div className="flex gap-3 pt-2 print:hidden">
+              <button
+                onClick={() => window.print()}
+                className="flex-1 bg-slate-900 hover:bg-black text-white font-bold rounded-xl text-xs py-2.5 flex items-center justify-center gap-1.5"
+              >
+                <Printer size={14} /> Print / Save as PDF
+              </button>
+              <button
+                onClick={() => setSelectedInvoice(null)}
+                className="flex-1 border border-gray-200 rounded-xl text-xs font-bold py-2.5"
+              >
+                Close
+              </button>
+            </div>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }

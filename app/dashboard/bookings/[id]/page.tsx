@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Calendar, MapPin, User, Clock, CheckCircle, Wallet, AlertTriangle, ShieldCheck, Download, Loader2, Star, KeyRound } from "lucide-react";
+import { ArrowLeft, Calendar, MapPin, User, Clock, CheckCircle, Wallet, AlertTriangle, ShieldCheck, Download, Loader2, Star, KeyRound, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { fetchAuthApi } from "@/lib/api";
@@ -270,25 +270,64 @@ export default function BookingDetailPage() {
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
       {/* Back to Dashboard */}
-      <Button asChild variant="ghost" className="self-start text-xs font-bold text-slate-500 hover:text-blue-600 transition">
-        <Link href="/dashboard">
-          <ArrowLeft className="mr-1.5 h-4 w-4" /> Back to Dashboard
-        </Link>
-      </Button>
+      <div className="flex items-center justify-between gap-3 print:hidden">
+        <Button asChild variant="ghost" className="self-start text-xs font-bold text-slate-500 hover:text-blue-600 transition">
+          <Link href="/dashboard/bookings">
+            <ArrowLeft className="mr-1.5 h-4 w-4" /> Back to Bookings
+          </Link>
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => window.print()}
+          className="text-xs font-bold border-slate-200 rounded-xl flex items-center gap-1.5"
+        >
+          <Printer className="h-4 w-4" /> Print / Download PDF
+        </Button>
+      </div>
 
       {/* Booking Header Status */}
       <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:items-center border-b border-slate-100 pb-4">
         <div>
           <h1 className="text-2xl font-black text-slate-950 flex items-center gap-2">
-            Booking Tracking #{bookingId.slice(-6).toUpperCase()}
+            Booking Summary {booking.bookingNumber || `#${bookingId.slice(-6).toUpperCase()}`}
           </h1>
-          <p className="text-xs text-slate-400 font-bold">
-            Service Category: {booking.serviceName || booking.title}
+          <p className="text-xs text-slate-500 font-bold">
+            Service: {booking.serviceName || booking.title || "IT Service"}
           </p>
         </div>
         <span className="rounded-full bg-blue-50 text-blue-600 border border-blue-100 px-3.5 py-1 text-xs font-black uppercase tracking-wider self-start sm:self-center">
           Status: {booking.status.replace("_", " ")}
         </span>
+      </div>
+
+      {/* Post-Login Booking Summary & Pricing */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 rounded-3xl border border-slate-100 bg-white p-5 shadow-sm">
+        <div>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Service Name</span>
+          <p className="text-sm font-extrabold text-slate-900 mt-0.5">{booking.serviceName || booking.title || "IT Service"}</p>
+        </div>
+        <div>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Booking Number</span>
+          <p className="text-sm font-extrabold text-slate-900 mt-0.5">{booking.bookingNumber || `#${bookingId.slice(-8).toUpperCase()}`}</p>
+        </div>
+        <div>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Assigned Technician</span>
+          <p className="text-sm font-extrabold text-slate-900 mt-0.5">
+            {booking.assignedTechnician?.name ? `${booking.assignedTechnician.name} (${booking.status.replace("_", " ")})` : "Pending Assignment"}
+          </p>
+        </div>
+        <div>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Pricing</span>
+          <p className="text-sm font-extrabold text-emerald-700 mt-0.5">
+            ₹{Number(booking.totalAmount || booking.amount || 0).toLocaleString("en-IN")}
+            {Number(booking.advanceAmount || 0) > 0 && (
+              <span className="block text-[11px] font-semibold text-slate-500">
+                Advance Paid: ₹{Number(booking.advanceAmount).toLocaleString("en-IN")}
+              </span>
+            )}
+          </p>
+        </div>
       </div>
 
       {/* Progress Timeline Stepper */}

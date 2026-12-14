@@ -77,15 +77,25 @@ export default function BookingsPage() {
                       <ListOrdered size={24} />
                     </div>
                     <div>
-                      <h3 className="text-lg font-bold text-gray-900">{b.serviceName || 'Service Booking'}</h3>
-                      <p className="text-sm text-gray-500 font-medium">#{b._id.slice(-8).toUpperCase()}</p>
+                      <h3 className="text-lg font-bold text-gray-900">{b.serviceName || b.title || 'Service Booking'}</h3>
+                      <p className="text-sm text-gray-500 font-medium">
+                        {b.bookingNumber || `#${b._id.slice(-8).toUpperCase()}`}
+                      </p>
                     </div>
                   </div>
                   
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div className="flex items-start gap-2 text-sm text-gray-600">
                       <Calendar size={16} className="mt-0.5 text-gray-400 shrink-0" />
                       <span>{new Date(b.scheduledDate || b.createdAt).toLocaleDateString()} at {b.scheduledTime || 'TBD'}</span>
+                    </div>
+                    <div className="flex items-start gap-2 text-sm text-gray-600">
+                      <CheckCircle size={16} className="mt-0.5 text-gray-400 shrink-0" />
+                      <span>
+                        {b.assignedTechnician?.name
+                          ? `Technician: ${b.assignedTechnician.name}`
+                          : 'Technician: Pending Assignment'}
+                      </span>
                     </div>
                     <div className="flex items-start gap-2 text-sm text-gray-600">
                       <MapPin size={16} className="mt-0.5 text-gray-400 shrink-0" />
@@ -100,15 +110,17 @@ export default function BookingsPage() {
                       {b.status?.replace("_", " ")}
                     </span>
                     <span className="text-lg font-black text-gray-900 mt-2">
-                      {formatCurrency(b.totalAmount || 0)}
+                      {formatCurrency(b.totalAmount || b.amount || 0)}
                     </span>
                   </div>
                   
                   <div className="flex gap-2 w-full md:w-auto">
                     {b.status?.toLowerCase() === 'completed' ? (
-                      <button className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold text-sm rounded-lg transition">
-                        <Download size={16} /> Invoice
-                      </button>
+                      <Link href={`/dashboard/bookings/${b._id}`} className="flex-1 md:flex-none">
+                        <button className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold text-sm rounded-lg transition">
+                          <FileText size={16} /> View / Print Summary
+                        </button>
+                      </Link>
                     ) : (
                       <Link href={`/dashboard/bookings/${b._id}`} className="flex-1 md:flex-none">
                         <button className="w-full px-4 py-2 bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold text-sm rounded-lg transition">

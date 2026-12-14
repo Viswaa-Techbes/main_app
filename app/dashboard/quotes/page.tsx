@@ -920,8 +920,8 @@ export default function CustomerQuotesPage() {
 
       {/* INVOICE & RECEIPT MODAL */}
       {viewInvoiceData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm animate-in zoom-in-95">
-          <Card className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 space-y-5 shadow-2xl border border-gray-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm animate-in zoom-in-95 print:static print:bg-transparent print:p-0">
+          <Card className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 space-y-5 shadow-2xl border border-gray-200 print:shadow-none print:border-0">
             <div className="flex justify-between items-start pb-3 border-b border-gray-100">
               <div>
                 <span className="text-[11px] font-extrabold uppercase tracking-widest text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
@@ -991,7 +991,7 @@ export default function CustomerQuotesPage() {
               </div>
             </div>
 
-            <div className="flex gap-3 pt-2">
+            <div className="flex gap-3 pt-2 print:hidden">
               <Button
                 onClick={() => window.print()}
                 className="flex-1 bg-slate-900 hover:bg-black text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5"

@@ -61,7 +61,7 @@ export function DashboardLayoutClient({ children }: { children: ReactNode }) {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col md:flex-row gap-8">
               {/* Mobile Menu Toggle */}
-              <div className="md:hidden flex justify-between items-center mb-4">
+              <div className="md:hidden flex justify-between items-center mb-4 print:hidden">
                 <h1 className="text-xl font-bold text-gray-900">Dashboard</h1>
                 <button
                   onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -73,7 +73,7 @@ export function DashboardLayoutClient({ children }: { children: ReactNode }) {
 
               {/* Sidebar Navigation */}
               <motion.aside
-                className={`${mobileMenuOpen ? "block" : "hidden"} md:block w-full md:w-72 shrink-0`}
+                className={`${mobileMenuOpen ? "block" : "hidden"} md:block w-full md:w-72 shrink-0 print:hidden`}
                 initial={{ opacity: 0, x: -20 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.3 }}

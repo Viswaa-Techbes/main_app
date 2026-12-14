@@ -204,3 +204,32 @@
     transform: translateY(10px);
   }
 }
+
+@media print {
+  @page {
+    margin: 14mm;
+    size: auto;
+  }
+
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+  }
+
+  header,
+  footer,
+  nav,
+  aside,
+  .no-print,
+  [data-chat-widget] {
+    display: none !important;
+  }
+
+  /* Hide floating widgets anchored to bottom corners */
+  .fixed.bottom-4,
+  .fixed.bottom-5,
+  .fixed.bottom-6 {
+    display: none !important;
+  }
+}
