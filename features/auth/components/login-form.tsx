@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { Mail, Phone, Eye, EyeOff, ShieldAlert, ArrowRight, MessageSquare, Lock, KeyRound } from "lucide-react";
+import { Mail, Eye, EyeOff, ShieldAlert, ArrowRight, MessageSquare, Lock, KeyRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
@@ -15,7 +15,7 @@ import { isValidEmail, sanitizeEmail } from "@/core/utils/sanitize";
 import { useAuth } from "@/features/auth/context/auth-context";
 import { PageStatus } from "@/shared/components/feedback/page-status";
 
-type LoginTab = "email" | "email_otp" | "mobile";
+type LoginTab = "email" | "email_otp";
 
 export function LoginForm({ redirectTo = "/dashboard" }: { redirectTo?: string }) {
   const router = useRouter();
@@ -33,12 +33,6 @@ export function LoginForm({ redirectTo = "/dashboard" }: { redirectTo?: string }
   const [emailOtp, setEmailOtp] = useState("");
   const [emailOtpSent, setEmailOtpSent] = useState(false);
   const [emailOtpTimer, setEmailOtpTimer] = useState(0);
-
-  // Mobile OTP state
-  const [mobile, setMobile] = useState("");
-  const [otp, setOtp] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpTimer, setOtpTimer] = useState(0);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -76,13 +70,6 @@ export function LoginForm({ redirectTo = "/dashboard" }: { redirectTo?: string }
       setForgotSubmitting(false);
     }
   }
-
-  // OTP countdown
-  useEffect(() => {
-    if (otpTimer <= 0) return;
-    const t = setTimeout(() => setOtpTimer((n) => n - 1), 1000);
-    return () => clearTimeout(t);
-  }, [otpTimer]);
 
   // Email OTP countdown
   useEffect(() => {
@@ -161,53 +148,6 @@ export function LoginForm({ redirectTo = "/dashboard" }: { redirectTo?: string }
     }
   }
 
-  // ── Mobile OTP ───────────────────────────────────────────────────────────────
-  async function handleSendOtp() {
-    setError("");
-    const cleanMobile = mobile.replace(/\D/g, "");
-    if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
-      return setError("Enter a valid 10-digit Indian mobile number starting with 6-9.");
-    }
-    setIsSubmitting(true);
-    try {
-      const res = (await sendOtp(cleanMobile, true, "login")) as any;
-      setOtpSent(true);
-      setOtpTimer(60);
-      if (res && res.otp && process.env.NODE_ENV === "development") {
-        logger.info("Dev OTP:", res.otp);
-      }
-      setInfo("OTP sent to your mobile number.");
-    } catch (err) {
-      logger.warn("OTP send failed", err);
-      setError(err instanceof AppError ? err.message : "Failed to send OTP. Try again.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
-  async function handleVerifyOtp(e: FormEvent) {
-    e.preventDefault();
-    setError("");
-    if (otp.trim().length !== 6) return setError("Enter the 6-digit OTP.");
-    setIsSubmitting(true);
-    try {
-      const cleanMobile = mobile.replace(/\D/g, "");
-      const res = await verifyOtp(cleanMobile, otp.trim(), true, "login");
-      if (res.success) {
-        await refreshSession();
-        router.replace(redirectTo);
-        router.refresh();
-      } else {
-        setError("Invalid OTP. Please try again.");
-      }
-    } catch (err) {
-      logger.warn("OTP verify failed", err);
-      setError(err instanceof AppError ? err.message : "OTP verification failed.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
   if (status === "loading") return <PageStatus message="Checking your session..." />;
 
   return (
@@ -259,13 +199,10 @@ export function LoginForm({ redirectTo = "/dashboard" }: { redirectTo?: string }
           {/* Tab Switcher */}
           <div className="flex rounded-xl border border-slate-200 bg-slate-50 p-1 gap-1">
             <TabButton active={tab === "email"} onClick={() => { setTab("email"); setError(""); setInfo(""); }}>
-              <Mail className="h-3.5 w-3.5" /> Email / Mobile
+              <Mail className="h-3.5 w-3.5" /> Email / Password
             </TabButton>
             <TabButton active={tab === "email_otp"} onClick={() => { setTab("email_otp"); setError(""); setInfo(""); }}>
               <KeyRound className="h-3.5 w-3.5" /> Email OTP
-            </TabButton>
-            <TabButton active={tab === "mobile"} onClick={() => { setTab("mobile"); setError(""); setInfo(""); }}>
-              <Phone className="h-3.5 w-3.5" /> Mobile OTP
             </TabButton>
           </div>
 
@@ -365,53 +302,6 @@ export function LoginForm({ redirectTo = "/dashboard" }: { redirectTo?: string }
                         <span>Resend in {emailOtpTimer}s</span>
                       ) : (
                         <button type="button" onClick={handleSendEmailOtp} className="text-blue-600 hover:underline font-bold">Resend OTP</button>
-                      )}
-                    </div>
-                  </div>
-                  <SubmitBtn loading={isSubmitting} label="Verify & Sign In" />
-                </form>
-              )}
-            </div>
-          )}
-
-          {/* ── Mobile OTP Form ── */}
-          {tab === "mobile" && (
-            <div className="space-y-4">
-              <FormField icon={Phone} id="mobile" label="Mobile Number" type="tel" value={mobile} onChange={setMobile} autoComplete="tel" placeholder="10-digit mobile number" disabled={otpSent} />
-
-              {!otpSent ? (
-                <Button
-                  type="button"
-                  onClick={handleSendOtp}
-                  disabled={isSubmitting}
-                  className="h-10 w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm flex items-center justify-center gap-1.5"
-                >
-                  {isSubmitting ? <Spinner className="h-4 w-4 text-white" /> : <><MessageSquare className="h-4 w-4" /> Send OTP</>}
-                </Button>
-              ) : (
-                <form className="space-y-4" onSubmit={handleVerifyOtp} noValidate>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="otp" className="text-xs font-bold text-slate-700">Enter 6-digit OTP</Label>
-                    <div className="relative">
-                      <KeyRound className="pointer-events-none absolute left-3 top-3 text-slate-400 h-4 w-4" />
-                      <Input
-                        id="otp"
-                        type="text"
-                        maxLength={6}
-                        inputMode="numeric"
-                        value={otp}
-                        onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                        className="h-10 rounded-xl border-slate-200 bg-slate-50 text-xs pl-9 tracking-widest font-mono"
-                        placeholder="_ _ _ _ _ _"
-                        autoComplete="one-time-code"
-                      />
-                    </div>
-                    <div className="flex justify-between items-center text-[10px] text-slate-400 font-semibold">
-                      <span>OTP sent to +91 {mobile.replace(/\D/g, "")}</span>
-                      {otpTimer > 0 ? (
-                        <span>Resend in {otpTimer}s</span>
-                      ) : (
-                        <button type="button" onClick={handleSendOtp} className="text-blue-600 hover:underline font-bold">Resend OTP</button>
                       )}
                     </div>
                   </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { UserRound, Phone, Mail, Lock, MapPin, Eye, EyeOff, ArrowRight, ArrowLeft, ShieldAlert, CheckCircle, Home, Building, Store, Factory, Warehouse } from "lucide-react";
+import { UserRound, Phone, Mail, Lock, MapPin, Eye, EyeOff, ArrowRight, ArrowLeft, ShieldAlert, CheckCircle, Home, Building, Store, Factory, Warehouse, KeyRound, MessageSquare } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { AppError } from "@/core/errors/app-error";
 import { logger } from "@/core/logging/logger";
+import { isValidEmail, sanitizeEmail } from "@/core/utils/sanitize";
 import { useAuth } from "@/features/auth/context/auth-context";
 import { PageStatus } from "@/shared/components/feedback/page-status";
 import dynamic from "next/dynamic";
@@ -36,16 +37,23 @@ const ADDRESS_TYPES = [
 
 export function SignupForm({ redirectTo = "/dashboard" }: { redirectTo?: string }) {
   const router = useRouter();
-  const { status, register, refreshSession } = useAuth();
+  const { status, register, sendOtp, verifyOtp, refreshSession } = useAuth();
   const [step, setStep] = useState<Step>(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [info, setInfo] = useState("");
 
   // Step 1 — Personal Details
   const [name, setName] = useState("");
   const [mobile, setMobile] = useState("");
   const [altMobile, setAltMobile] = useState("");
   const [email, setEmail] = useState("");
+  const [emailOtp, setEmailOtp] = useState("");
+  const [emailOtpSent, setEmailOtpSent] = useState(false);
+  const [emailOtpTimer, setEmailOtpTimer] = useState(0);
+  const [emailOtpLoading, setEmailOtpLoading] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [emailVerificationToken, setEmailVerificationToken] = useState("");
 
   // Step 2 — Address Details
   const [pincode, setPincode] = useState("");
@@ -70,6 +78,12 @@ export function SignupForm({ redirectTo = "/dashboard" }: { redirectTo?: string 
   useEffect(() => {
     if (status === "authenticated") router.replace(redirectTo);
   }, [redirectTo, router, status]);
+
+  useEffect(() => {
+    if (emailOtpTimer <= 0) return;
+    const t = setTimeout(() => setEmailOtpTimer((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [emailOtpTimer]);
 
   // Auto-fetch location from pincode
   useEffect(() => {
@@ -108,7 +122,56 @@ export function SignupForm({ redirectTo = "/dashboard" }: { redirectTo?: string 
     if (name.trim().length < 2) return "Enter your full name.";
     if (!/^\d{10}$/.test(mobile.trim())) return "Enter a valid 10-digit mobile number.";
     if (altMobile && !/^\d{10}$/.test(altMobile.trim())) return "Alternate mobile must be 10 digits.";
+    if (!isValidEmail(sanitizeEmail(email))) return "Enter a valid email address.";
+    if (!emailVerified || !emailVerificationToken) return "Please verify your email address with OTP before continuing.";
     return "";
+  }
+
+  async function handleSendEmailOtp() {
+    setError("");
+    setInfo("");
+    const cleanEmail = sanitizeEmail(email);
+    if (!isValidEmail(cleanEmail)) {
+      return setError("Enter a valid email address first.");
+    }
+    setEmailOtpLoading(true);
+    try {
+      await sendOtp(cleanEmail, false, "register");
+      setEmailOtpSent(true);
+      setEmailOtpTimer(60);
+      setInfo(`Verification code sent to ${cleanEmail}.`);
+    } catch (err) {
+      logger.warn("Registration Email OTP send failed", err);
+      setError(err instanceof AppError ? err.message : "Failed to send verification code. Try again.");
+    } finally {
+      setEmailOtpLoading(false);
+    }
+  }
+
+  async function handleVerifyEmailOtp() {
+    setError("");
+    setInfo("");
+    const cleanEmail = sanitizeEmail(email);
+    if (emailOtp.trim().length !== 6) {
+      return setError("Enter the 6-digit email verification code.");
+    }
+    setEmailOtpLoading(true);
+    try {
+      const res = await verifyOtp(cleanEmail, emailOtp.trim(), false, "register");
+      const token = res?.data?.emailVerificationToken || res?.emailVerificationToken;
+      if (res?.success && token) {
+        setEmailVerified(true);
+        setEmailVerificationToken(token);
+        setInfo("Email verified successfully.");
+      } else {
+        setError("Invalid verification code. Please try again.");
+      }
+    } catch (err) {
+      logger.warn("Registration Email OTP verify failed", err);
+      setError(err instanceof AppError ? err.message : "Email verification failed.");
+    } finally {
+      setEmailOtpLoading(false);
+    }
   }
 
   function validateStep2() {
@@ -148,10 +211,10 @@ export function SignupForm({ redirectTo = "/dashboard" }: { redirectTo?: string 
       const fullAddress = [houseNo, street, area, city, district, state, pincode].filter(Boolean).join(", ");
       await register({
         name,
-        email,
+        email: sanitizeEmail(email),
         password,
         phone: mobile,
-        emailVerificationToken: "skipped",
+        emailVerificationToken,
         // Extended fields (picked up by updated register endpoint)
         ...{
           alternateMobile: altMobile,
@@ -231,11 +294,17 @@ export function SignupForm({ redirectTo = "/dashboard" }: { redirectTo?: string 
             </p>
           </div>
 
-          {/* Error */}
+          {/* Error / Info */}
           {error && (
             <div className="flex gap-2 items-center bg-rose-50 border border-rose-100 text-rose-700 text-xs font-semibold p-3 rounded-xl">
               <ShieldAlert className="h-4 w-4 shrink-0" />
               <span>{error}</span>
+            </div>
+          )}
+          {info && (
+            <div className="flex gap-2 items-center bg-blue-50 border border-blue-100 text-blue-700 text-xs font-semibold p-3 rounded-xl">
+              <MessageSquare className="h-4 w-4 shrink-0" />
+              <span>{info}</span>
             </div>
           )}
 
@@ -245,7 +314,75 @@ export function SignupForm({ redirectTo = "/dashboard" }: { redirectTo?: string 
               <SF icon={UserRound} id="name" label="Full Name" value={name} onChange={setName} autoComplete="name" placeholder="Your full name" />
               <SF icon={Phone} id="mobile" label="Mobile Number" type="tel" value={mobile} onChange={setMobile} autoComplete="tel" placeholder="10-digit mobile number" />
               <SF icon={Phone} id="altMobile" label="Alternate Mobile (Optional)" type="tel" value={altMobile} onChange={setAltMobile} autoComplete="tel" placeholder="Optional" />
-              <SF icon={Mail} id="email" label="Email Address (Optional)" type="email" value={email} onChange={setEmail} autoComplete="email" placeholder="email@example.com" />
+              <div className="space-y-2">
+                <div className="flex items-end gap-2">
+                  <div className="flex-1">
+                    <SF
+                      icon={Mail}
+                      id="email"
+                      label="Email Address *"
+                      type="email"
+                      value={email}
+                      onChange={(val) => {
+                        setEmail(val);
+                        if (emailVerified || emailOtpSent) {
+                          setEmailVerified(false);
+                          setEmailVerificationToken("");
+                          setEmailOtpSent(false);
+                          setEmailOtp("");
+                        }
+                      }}
+                      autoComplete="email"
+                      placeholder="email@example.com"
+                      disabled={emailVerified}
+                    />
+                  </div>
+                  {!emailVerified && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleSendEmailOtp}
+                      disabled={emailOtpLoading || emailOtpTimer > 0}
+                      className="h-10 rounded-xl border-slate-200 text-xs font-bold shrink-0"
+                    >
+                      {emailOtpLoading ? <Spinner className="h-4 w-4" /> : emailOtpTimer > 0 ? `${emailOtpTimer}s` : emailOtpSent ? "Resend OTP" : "Send OTP"}
+                    </Button>
+                  )}
+                </div>
+
+                {emailVerified && (
+                  <p className="text-[11px] text-emerald-600 font-bold flex items-center gap-1">
+                    <CheckCircle className="h-3.5 w-3.5" /> Email verified
+                  </p>
+                )}
+
+                {emailOtpSent && !emailVerified && (
+                  <div className="flex items-center gap-2 pt-1">
+                    <div className="relative flex-1">
+                      <KeyRound className="pointer-events-none absolute left-3 top-3 text-slate-400 h-4 w-4" />
+                      <Input
+                        id="signupEmailOtp"
+                        type="text"
+                        maxLength={6}
+                        inputMode="numeric"
+                        value={emailOtp}
+                        onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, ""))}
+                        className="h-10 rounded-xl border-slate-200 bg-slate-50 text-xs pl-9 tracking-widest font-mono"
+                        placeholder="6-digit OTP"
+                        autoComplete="one-time-code"
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      onClick={handleVerifyEmailOtp}
+                      disabled={emailOtpLoading}
+                      className="h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0"
+                    >
+                      {emailOtpLoading ? <Spinner className="h-4 w-4 text-white" /> : "Verify Email"}
+                    </Button>
+                  </div>
+                )}
+              </div>
               <Button type="button" onClick={goNext} className="h-10 w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm flex items-center justify-center gap-1.5">
                 Continue <ArrowRight className="h-4 w-4" />
               </Button>

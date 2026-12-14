@@ -34,41 +34,19 @@ export const authService = {
     return response;
   },
 
-  async sendOtp(identifier: string, isMobileOverride?: boolean, purpose: string = "login") {
-    const clean = identifier.trim();
-    const digits = clean.replace(/\D/g, "");
-    const isMobile = isMobileOverride !== undefined 
-      ? isMobileOverride 
-      : (digits.length === 10 || (digits.length === 12 && digits.startsWith("91")));
-    
-    const body: any = { purpose };
-    if (isMobile) {
-      body.mobileNumber = digits.length === 12 ? digits.slice(2) : digits;
-    } else {
-      body.email = clean.toLowerCase();
-    }
+  async sendOtp(identifier: string, _isMobileOverride?: boolean, purpose: string = "login") {
+    const clean = sanitizeEmail(identifier);
     return apiClient<{ success: boolean; message: string; expiresInSeconds?: number; otp?: string }>("/api/auth/send-otp", {
       method: "POST",
-      body: JSON.stringify(body),
+      body: JSON.stringify({ email: clean, purpose }),
     });
   },
 
-  async verifyOtp(identifier: string, otp: string, isMobileOverride?: boolean, purpose: string = "login") {
-    const clean = identifier.trim();
-    const digits = clean.replace(/\D/g, "");
-    const isMobile = isMobileOverride !== undefined 
-      ? isMobileOverride 
-      : (digits.length === 10 || (digits.length === 12 && digits.startsWith("91")));
-
-    const body: any = { otp: sanitizeText(otp), purpose };
-    if (isMobile) {
-      body.mobileNumber = digits.length === 12 ? digits.slice(2) : digits;
-    } else {
-      body.email = clean.toLowerCase();
-    }
+  async verifyOtp(identifier: string, otp: string, _isMobileOverride?: boolean, purpose: string = "login") {
+    const clean = sanitizeEmail(identifier);
     const response = await apiClient<any>("/api/auth/verify-otp", {
       method: "POST",
-      body: JSON.stringify(body),
+      body: JSON.stringify({ email: clean, otp: sanitizeText(otp), purpose }),
     });
     if (response && response.token) {
       persistToken(response.token);
